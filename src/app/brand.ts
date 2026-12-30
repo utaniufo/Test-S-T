@@ -1,5 +1,4 @@
 /** Brand constants: the one place to change colours or fonts. */
-export const FONT_FAMILY = "Roboto Mono Variable";
 export const BRAND_YELLOW = "#FAFE39";
 
 export type ThemeId = "yellow" | "black" | "white";

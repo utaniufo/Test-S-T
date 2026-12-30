@@ -2,10 +2,9 @@ import type * as React from "react";
 import type { ToolcraftCommand, ToolcraftState } from "@/toolcraft/runtime";
 import { THEMES, type FillStyle, type ThemeId } from "./brand";
 import { readElements } from "./elements";
-import { getFormat, relayoutElements, type Format } from "./formats";
+import { relayoutElements, type Format } from "./formats";
 import { between, createRandom } from "./random";
 import { constrain, getBounds, readPadding, scalePadding, type Padding } from "./layout";
-import { fitTextSize, textMeasure } from "./scene/draw-elements";
 import { readText, type DesignTarget, type DesignValues } from "./settings";
 
 type Dispatch = React.Dispatch<ToolcraftCommand>;
@@ -42,10 +41,9 @@ export function switchFormat(state: ToolcraftState, dispatch: Dispatch, format: 
   const bounds = getBounds(padding, format.width, format.height);
   const elements = relayoutElements(
     readElements(state.values["layout.elements"]),
-    { width, height, format: getFormat(state.values["format.id"]) },
+    { width, height },
     format,
-    fitTextSize,
-  ).map((element) => constrain(element, bounds, textMeasure));
+  ).map((element) => constrain(element, bounds));
   applyDesign(state, dispatch, {
     width: format.width,
     height: format.height,
@@ -71,7 +69,7 @@ export function applyPadding(state: ToolcraftState, dispatch: Dispatch, padding:
     values: {
       "layout.padding": padding,
       "layout.elements": readElements(state.values["layout.elements"]).map((element) =>
-        constrain(element, bounds, textMeasure),
+        constrain(element, bounds),
       ),
     },
   });
@@ -113,6 +111,8 @@ export function createRandomPattern(seed: number): Patch {
   const crack = pick(["shards", "shards", "shards", "impact", "impact", "rings", "reeded"] as const);
   const source = pick(["logo", "logo", "logo", "show", "tell", "ampersand"] as const);
   const pieces = { shards: [7, 34], impact: [18, 58], rings: [10, 34], reeded: [7, 26] }[crack];
+  const pulseStyle = pick(["smooth", "smooth", "dynamic", "dynamic", "brisk", "steps"] as const);
+  const pulseSize = pulseStyle === "steps" ? round(30, 70) : pulseStyle === "dynamic" ? round(25, 75) : round(45, 90);
   return {
     "glass.seed": 1 + Math.floor(random() * 999),
     "glass.crack": crack,
@@ -128,6 +128,14 @@ export function createRandomPattern(seed: number): Patch {
     "glass.frost": random() < 0.75 ? 0 : round(10, 45),
     "glass.shine": round(45, 80),
     "glass.light": round(-130, -20),
+    "pulse.style": pulseStyle,
+    "pulse.size": pulseSize,
+    "pulse.rings": round(2, 6),
+    "pulse.amount": round(40, 90),
+    "pulse.speed": round(1, 4),
+    "pulse.width": round(15, 70),
+    "pulse.shine": round(40, 85),
+    "pulse.center": position(0.6),
     "art.source": source,
     "art.scale": source === "logo" ? round(75, 150) : source === "ampersand" ? round(60, 95) : round(80, 125),
     "art.position": position(0.35),

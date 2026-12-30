@@ -1,12 +1,12 @@
 import { THEMES } from "./brand";
-import { createFormatElements, DEFAULT_FORMAT_ID, getFormat } from "./formats";
+import { AREA_DEFAULTS, DEFAULT_FORMAT_ID } from "./formats";
 import { DEFAULT_PADDING } from "./layout";
 import type { GlassParams, Rect } from "./glass/params";
 
 /** Default value of every setting that belongs to a design (and to a template). */
 export const DESIGN_DEFAULTS = {
   "format.id": DEFAULT_FORMAT_ID as string,
-  "layout.elements": createFormatElements(getFormat(DEFAULT_FORMAT_ID)!) as unknown,
+  "layout.elements": [] as unknown,
 
   "layout.padding": DEFAULT_PADDING as unknown,
 
@@ -44,11 +44,20 @@ export const DESIGN_DEFAULTS = {
   "area.coverage": "full" as string,
   "area.shape": "rect" as string,
   "area.edge": "shards" as string,
-  "area.x": 48,
-  "area.y": 0,
-  "area.w": 56,
-  "area.h": 100,
+  "area.x": AREA_DEFAULTS.x,
+  "area.y": AREA_DEFAULTS.y,
+  "area.w": AREA_DEFAULTS.w,
+  "area.h": AREA_DEFAULTS.h,
   "area.softness": 40,
+
+  "pulse.style": "smooth" as string,
+  "pulse.size": 60,
+  "pulse.rings": 4,
+  "pulse.amount": 55,
+  "pulse.speed": 2,
+  "pulse.width": 30,
+  "pulse.shine": 60,
+  "pulse.center": { x: 0, y: 0 } as { x: number; y: number },
 
   "motion.style": "sway" as string,
   "motion.amount": 45,
@@ -91,19 +100,21 @@ export function readGlassParams(
   const full = text("area.coverage") !== "area";
   const position = readVector(values, "art.position");
   const impact = readVector(values, "glass.impact");
+  const pulse = readVector(values, "pulse.center");
+  const region = full
+    ? { x: 0, y: 0, w: size.width, h: size.height }
+    : {
+        x: percent("area.x") * size.width,
+        y: percent("area.y") * size.height,
+        w: Math.max(16, percent("area.w") * size.width),
+        h: Math.max(16, percent("area.h") * size.height),
+      };
   return {
     width: size.width,
     height: size.height,
     background: text("appearance.background"),
     coverage: full ? "full" : "area",
-    region: full
-      ? { x: 0, y: 0, w: size.width, h: size.height }
-      : {
-          x: percent("area.x") * size.width,
-          y: percent("area.y") * size.height,
-          w: Math.max(16, percent("area.w") * size.width),
-          h: Math.max(16, percent("area.h") * size.height),
-        },
+    region,
     shape: text("area.shape") as GlassParams["shape"],
     edge: text("area.edge") as GlassParams["edge"],
     softness: percent("area.softness"),
@@ -139,5 +150,15 @@ export function readGlassParams(
     motionCycles: number("motion.cycles"),
     drift: percent("motion.drift"),
     sweep: values["motion.sweep"] !== false,
+    pulseStyle: text("pulse.style") as GlassParams["pulseStyle"],
+    pulseSize: percent("pulse.size"),
+    pulseRings: number("pulse.rings"),
+    pulseAmount: percent("pulse.amount"),
+    pulseSpeed: number("pulse.speed"),
+    pulseWidth: percent("pulse.width"),
+    pulseShine: percent("pulse.shine"),
+    // Heart of the pulse: the centre of the glass region, nudged by the offset.
+    pulseCenterX: region.x + region.w * (0.5 + pulse.x / 2),
+    pulseCenterY: region.y + region.h * (0.5 + pulse.y / 2),
   };
 }

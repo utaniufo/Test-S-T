@@ -1,4 +1,4 @@
-import { MAX_QUIET } from "./params";
+import { MAX_PULSE_RINGS, MAX_QUIET } from "./params";
 import { MAX_DEPTH } from "./fracture";
 
 export const VERTEX_SHADER = `#version 300 es
@@ -48,6 +48,11 @@ uniform int uEllipse;
 uniform vec4 uQuiet[${MAX_QUIET}]; // boxes where the lettering steps back
 uniform int uQuietCount;
 uniform float uQuietAmount;
+uniform vec4 uPulse[${MAX_PULSE_RINGS}]; // per ring: amplitude, radius, thickness, phase
+uniform int uPulseCount;
+uniform vec2 uPulseCenter;  // heart of the pulse, artboard px
+uniform float uPulseSize;   // wavelength of the wave inside a ring, px
+uniform int uPulseStyle;    // 0 smooth, 1 dynamic, 2 brisk, 3 steps
 out vec4 outColor;
 
 const int WAVES = 14;
@@ -85,6 +90,15 @@ float lettering(vec2 p) {
   }
   float near = 1.0 - open_;
   return 1.0 - near * uQuietAmount;
+}
+// Turns a wave value in -1..1 into displacement. Smooth is a sine wash,
+// dynamic a sharp crest, brisk a front that snaps out and eases back,
+// steps a staircase of glass shelves.
+float shapePulse(float v) {
+  if (uPulseStyle == 1) return sign(v) * pow(abs(v), 1.7) * 1.25;
+  if (uPulseStyle == 2) return tanh(v * 2.6) * 1.1;
+  if (uPulseStyle == 3) return 0.6 * floor(v * 3.0 + 0.5) / 3.0 + 0.4 * v;
+  return v;
 }
 float regionDistance(vec2 p) {
   vec2 half_ = uRegion.zw * 0.5;
@@ -169,7 +183,32 @@ void main() {
                      noise(p / uUnit * 3.1 - pieceC.w * 40.0 + 13.0)) * 0.1;
   float bevelLevel = min(1.0, uBevel / (uUnit * 0.01));
   vec2 bevel = slope * bevelLevel;
-  vec2 normal = pieceB.xy + belly * bellyAmount + ripple + bevel * 1.15;
+
+  // 2b. Pulse: glass rings travel out from the heart of the effect like
+  // sound waves. Each ring is a gaussian wave front in the distance from the
+  // centre; the wave inside it bends the surface along the radius, opens a
+  // hairline gap and catches the light on its crest.
+  vec2 fromPulse = p - uPulseCenter;
+  float pulseDist = max(length(fromPulse), 1e-3);
+  vec2 pulseRadial = fromPulse / pulseDist;
+  float pulse = 0.0;     // signed bending of the normal, -1..1
+  float pulseGap = 0.0;  // 0..1 how far the ring splits the glass
+  float pulsePeak = 0.0; // 0..1 wave crest brightness
+  for (int i = 0; i < ${MAX_PULSE_RINGS}; i++) {
+    if (i >= uPulseCount) break;
+    vec4 ring = uPulse[i];
+    float r = pulseDist - ring.y;
+    float front = exp(-(r * r) / max(ring.z * ring.z, 1e-4));
+    float wave = sin(r * 6.2831853 / max(uPulseSize, 1.0) + ring.w);
+    pulse += front * wave * ring.x;
+    pulseGap = max(pulseGap, front * ring.x * (0.55 + 0.45 * wave));
+    pulsePeak = max(pulsePeak, front * max(wave, 0.0) * ring.x);
+  }
+  vec2 pulseBend = pulseRadial * shapePulse(clamp(pulse, -1.0, 1.0)) * 0.85;
+  pulseGap = clamp(pulseGap, 0.0, 1.0);
+  pulsePeak = clamp(pulsePeak, 0.0, 1.0);
+
+  vec2 normal = pieceB.xy + belly * bellyAmount + ripple + bevel * 1.15 + pulseBend;
 
   // 3. Thin plate refraction per wavelength.
   float s = sin(pieceB.z), c = cos(pieceB.z);
@@ -231,6 +270,14 @@ void main() {
   float seamLight = 0.25 + 0.75 * smoothstep(-0.3, 0.8, dot(edgeNormal, -uLight));
   color += (1.0 - color) * clamp(seam * seamLight * shine * 0.8, 0.0, 1.0) * mix(1.0, 0.45, darkness);
 
+  // Pulse rim: lit on the side facing the light, shaded on the far side, with
+  // a bright glint on the crest. This is what makes the waves read as glass
+  // even when no cracks are visible.
+  float pulseRim = pulsePeak * clamp(shine * 1.25 + 0.15, 0.0, 1.0);
+  float pulseSided = 0.55 + 0.45 * dot(pulseRadial, uLight);
+  color += (1.0 - color) * clamp(pulseRim * pulseSided * mix(0.95, 0.7, darkness), 0.0, 0.9);
+  color *= 1.0 - SHADE * clamp(pulseGap * 0.35 * shine, 0.0, 0.5);
+
   // Between separated pieces the bare artwork shows, slightly in shadow.
   if (plate < 1.0) {
     vec3 bare = mix(uBackground, uArtColor.rgb, art(p - uArtShift, 0.0) * strength);
@@ -238,6 +285,12 @@ void main() {
     if (uMask == 3) bare = uBackground;
     color = mix(bare, color, plate);
   }
+  // A pulse crest splits the sheet for a moment: bare glass shows through as
+  // a bright hairline, the way a sound wave parts the surface it passes.
+  float split = clamp(pulseGap * 0.65, 0.0, 0.65);
+  vec3 splitColor = mix(uBackground, uArtColor.rgb, art(p - uArtShift, 0.0) * strength * 0.5);
+  splitColor += (1.0 - splitColor) * 0.22;
+  color = mix(color, splitColor, split);
   color = clamp(mix(uBackground, color, mask), 0.0, 1.0);
 
   // 5. Smallest alpha that reproduces this colour exactly over the background.

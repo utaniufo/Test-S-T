@@ -1,15 +1,24 @@
 import { drawArt, getArtRect } from "./art";
 import { createFracture, MAX_PIECES, type Fracture } from "./fracture";
-import { getArtShift, getOpening, getSweep, writePieces } from "./motion";
-import { MAX_QUIET, type GlassParams } from "./params";
+import {
+  getArtShift,
+  getOpening,
+  getPulseRings,
+  getPulseThickness,
+  getSweep,
+  writePieces,
+} from "./motion";
+import { MAX_PULSE_RINGS, MAX_QUIET, type GlassParams } from "./params";
 import { FRAGMENT_SHADER, VERTEX_SHADER } from "./shader";
 
 const CRACK_INDEX = { shards: 0, impact: 1, rings: 2, reeded: 3 } as const;
+const PULSE_INDEX = { smooth: 0, dynamic: 1, brisk: 2, steps: 3 } as const;
 const UNIFORMS = [
   "uArt", "uNodes", "uPieces", "uSize", "uPixels", "uArtRect", "uRegion", "uOrigin",
   "uBackground", "uArtColor", "uArtShift", "uTexel", "uUnit", "uRefraction", "uBevel",
   "uDispersion", "uGap", "uFrost", "uShine", "uSoftness", "uSweep", "uLight", "uReed",
   "uCrack", "uMask", "uEllipse", "uQuiet", "uQuietCount", "uQuietAmount",
+  "uPulse", "uPulseCount", "uPulseCenter", "uPulseSize", "uPulseStyle",
 ] as const;
 type UniformName = (typeof UNIFORMS)[number];
 
@@ -209,6 +218,14 @@ export function createGlassEngine(canvas = document.createElement("canvas")): Gl
       if (quiet.length) gl.uniform4fv(u.uQuiet, quiet.flatMap((box) => [box.x, box.y, box.w, box.h]));
       gl.uniform1i(u.uQuietCount, quiet.length);
       gl.uniform1f(u.uQuietAmount, params.quietAmount);
+      gl.uniform4fv(u.uPulse, getPulseRings(params, progress, unit));
+      gl.uniform1i(
+        u.uPulseCount,
+        Math.max(1, Math.min(MAX_PULSE_RINGS, Math.round(params.pulseRings))),
+      );
+      gl.uniform2f(u.uPulseCenter, params.pulseCenterX, params.pulseCenterY);
+      gl.uniform1f(u.uPulseSize, Math.max(unit * 0.05, getPulseThickness(params, unit) * 0.35));
+      gl.uniform1i(u.uPulseStyle, PULSE_INDEX[params.pulseStyle]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
     dispose() {

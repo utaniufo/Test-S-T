@@ -6,46 +6,21 @@ import {
   EyeIcon,
   EyeSlashIcon,
   ImageIcon,
-  PlusIcon,
-  TextTIcon,
   TrashIcon,
-  UserIcon,
 } from "@phosphor-icons/react";
 import type { ToolcraftCustomControlRendererProps } from "@/toolcraft/runtime/react";
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   FileDrop,
-  Segmented,
-  Select,
   Slider,
-  TextareaControl,
   type ControlChangeMeta,
 } from "@/toolcraft/ui";
-import {
-  getAspect,
-  readElements,
-  TEXT_WEIGHTS,
-  type HorizontalAlign,
-  type SceneElement,
-  type VerticalAlign,
-} from "../elements";
+import { getAspect, readElements, type SceneElement } from "../elements";
 import { getImage, IMAGE_ACCEPT, uploadImage, useImages } from "../images/image-store";
-import { addImageLayers, createPhotoLayer, createTextLayer } from "../layers";
+import { addImageLayers } from "../layers";
 import { constrain, getBounds, readPadding, type Bounds } from "../layout";
-import { textMeasure } from "../scene/draw-elements";
 import { select, useSelection } from "../scene/selection";
 import styles from "./controls.module.css";
-
-const STANDARD_IDS = ["title", "meta", "speaker", "role", "eyebrow", "photo", "showtell", "epam"];
-
-function layerName(element: SceneElement): string {
-  if (STANDARD_IDS.includes(element.id) || element.kind !== "text") return element.name;
-  return element.text.split("\n")[0]?.trim().slice(0, 28) || element.name;
-}
 
 export function LayersEditor({ value, state, dispatch }: ToolcraftCustomControlRendererProps) {
   const elements = React.useMemo(() => readElements(value), [value]);
@@ -71,17 +46,12 @@ export function LayersEditor({ value, state, dispatch }: ToolcraftCustomControlR
     });
   const update = (id: string, patch: Partial<SceneElement>, label: string, meta?: ControlChangeMeta) =>
     commit(
-      elements.map((element) => 
-        element.id === id ? constrain({ ...element, ...patch }, bounds, textMeasure) : element,
+      elements.map((element) =>
+        element.id === id ? constrain({ ...element, ...patch }, bounds) : element,
       ),
       label,
       meta,
     );
-
-  const add = (element: SceneElement, label: string) => {
-    commit([...elements, element], label);
-    select(element.id);
-  };
 
   const addImages = async (files: File[]) => {
     setUploading(true);
@@ -98,7 +68,6 @@ export function LayersEditor({ value, state, dispatch }: ToolcraftCustomControlR
     const copy = constrain(
       { ...element, id: crypto.randomUUID(), x: element.x + 24, y: element.y + 24 },
       bounds,
-      textMeasure,
     );
     commit([...elements, copy], "Duplicate layer");
     select(copy.id);
@@ -115,46 +84,38 @@ export function LayersEditor({ value, state, dispatch }: ToolcraftCustomControlR
 
   return (
     <div className={styles.stack}>
-      <ul className={styles.layers} aria-label="Layers">
-        {elements.map((element) => (
-          <li
-            key={element.id}
-            className={styles.layer}
-            data-selected={element.id === selectedId || undefined}
-            data-hidden={!element.visible || undefined}
-          >
-            <button type="button" className={styles.layerName} onClick={() => select(element.id)}>
-              {layerName(element)}
-            </button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label={`${element.visible ? "Hide" : "Show"} ${layerName(element)}`}
-              onClick={() =>
-                update(element.id, { visible: !element.visible }, element.visible ? "Hide layer" : "Show layer")
-              }
+      {elements.length ? (
+        <ul className={styles.layers} aria-label="Layers">
+          {elements.map((element) => (
+            <li
+              key={element.id}
+              className={styles.layer}
+              data-selected={element.id === selectedId || undefined}
+              data-hidden={!element.visible || undefined}
             >
-              {element.visible ? <EyeIcon /> : <EyeSlashIcon />}
-            </Button>
-          </li>
-        ))}
-      </ul>
+              <button type="button" className={styles.layerName} onClick={() => select(element.id)}>
+                {element.name}
+              </button>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={`${element.visible ? "Hide" : "Show"} ${element.name}`}
+                onClick={() =>
+                  update(element.id, { visible: !element.visible }, element.visible ? "Hide layer" : "Show layer")
+                }
+              >
+                {element.visible ? <EyeIcon /> : <EyeSlashIcon />}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.note}>
+          No pictures yet. The effect is drawn by the glass and Pulse settings; add a logo or
+          picture here if you want one on the artboard.
+        </p>
+      )}
       <div className={styles.addRow}>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="secondary" />}>
-            <PlusIcon /> Add object
-          </DropdownMenuTrigger>
-          <DropdownMenuContent>
-            <DropdownMenuItem
-              onClick={() => add(createPhotoLayer(elements, bounds, state.values["format.id"]), "Add speaker photo")}
-            >
-              <UserIcon /> Speaker photo
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => add(createTextLayer(elements, bounds), "Add text")}>
-              <TextTIcon /> Text
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
         <Button
           variant="secondary"
           loading={uploading}
@@ -180,20 +141,12 @@ export function LayersEditor({ value, state, dispatch }: ToolcraftCustomControlR
           onChange={(patch, label, meta) => update(selected.id, patch, label, meta)}
           onDuplicate={() => duplicate(selected)}
           onReorder={(direction) => reorder(selected.id, direction)}
-          onDelete={
-            STANDARD_IDS.includes(selected.id)
-              ? undefined
-              : () => {
-                  commit(elements.filter((element) => element.id !== selected.id), "Delete layer");
-                  select(null);
-                }
-          }
+          onDelete={() => {
+            commit(elements.filter((element) => element.id !== selected.id), "Delete layer");
+            select(null);
+          }}
         />
-      ) : (
-        <p className={styles.note}>
-          Select a layer here or on the artboard. Drag to move it, double-click text to edit it.
-        </p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -219,13 +172,12 @@ function Inspector({
   onChange: Change;
   onDuplicate: () => void;
   onReorder: (direction: 1 | -1) => void;
-  onDelete?: () => void;
+  onDelete: () => void;
 }): React.JSX.Element {
   const aspect = getAspect(element);
-  const isText = element.kind === "text";
   const slider = (
     name: string,
-    key: "x" | "y" | "w" | "h" | "size" | "lineHeight" | "letterSpacing",
+    key: "x" | "y" | "w" | "h",
     min: number,
     max: number,
     options: { step?: number; unit?: string } = {},
@@ -251,52 +203,11 @@ function Inspector({
   };
   return (
     <div className={styles.inspector}>
-      {isText ? (
-        <>
-          <TextareaControl
-            name="Text"
-            value={element.text}
-            onValueChange={(text, meta) => onChange({ text }, "Edit text", meta)}
-          />
-          <Select
-            name="Weight"
-            options={TEXT_WEIGHTS}
-            value={String(element.weight)}
-            onValueChange={(weight) => onChange({ weight: Number(weight) }, "Text weight")}
-          />
-          {slider("Font size", "size", 8, 240)}
-          {slider("Line height", "lineHeight", 0.8, 2.4, { step: 0.05, unit: "" })}
-          {slider("Letter spacing", "letterSpacing", -10, 50, { step: 0.5, unit: "%" })}
-          <Segmented
-            name="Align"
-            options={[
-              { value: "left", label: "Left" },
-              { value: "center", label: "Center" },
-              { value: "right", label: "Right" },
-            ]}
-            value={element.align}
-            onValueChange={(align) => onChange({ align: align as HorizontalAlign }, "Text align")}
-          />
-          <Segmented
-            name="In box"
-            options={[
-              { value: "top", label: "Top" },
-              { value: "middle", label: "Middle" },
-              { value: "bottom", label: "Bottom" },
-            ]}
-            value={element.valign}
-            onValueChange={(valign) => onChange({ valign: valign as VerticalAlign }, "Vertical align")}
-          />
-        </>
-      ) : null}
-      {slider(isText ? "Box width" : "Width", "w", 24, Math.max(25, Math.floor(bounds.right - bounds.left)))}
-      {aspect ? null : slider(isText ? "Box height" : "Height", "h", 16, Math.max(17, Math.floor(bounds.bottom - bounds.top)))}
+      {slider("Width", "w", 24, Math.max(25, Math.floor(bounds.right - bounds.left)))}
+      {aspect ? null : slider("Height", "h", 16, Math.max(17, Math.floor(bounds.bottom - bounds.top)))}
       {position("X", "x", bounds.left, bounds.right - element.w, width)}
       {position("Y", "y", bounds.top, bounds.bottom - element.h, height)}
-      {element.kind === "photo" || element.kind === "image" ? (
-        <ImageFile element={element} onChange={onChange} onError={onError} />
-      ) : null}
-      {element.kind === "photo" ? <PhotoCrop element={element} onChange={onChange} /> : null}
+      <ImageFile element={element} onChange={onChange} onError={onError} />
       <div className={styles.row}>
         <Button variant="secondary" size="icon" aria-label="Bring forward" onClick={() => onReorder(1)}>
           <ArrowUpIcon />
@@ -304,22 +215,18 @@ function Inspector({
         <Button variant="secondary" size="icon" aria-label="Send backward" onClick={() => onReorder(-1)}>
           <ArrowDownIcon />
         </Button>
-        {["text", "photo", "image"].includes(element.kind) ? (
-          <Button variant="secondary" size="icon" aria-label="Duplicate layer" onClick={onDuplicate}>
-            <CopyIcon />
-          </Button>
-        ) : null}
-        {onDelete ? (
-          <Button variant="destructive" size="icon" aria-label="Delete layer" onClick={onDelete}>
-            <TrashIcon />
-          </Button>
-        ) : null}
+        <Button variant="secondary" size="icon" aria-label="Duplicate layer" onClick={onDuplicate}>
+          <CopyIcon />
+        </Button>
+        <Button variant="destructive" size="icon" aria-label="Delete layer" onClick={onDelete}>
+          <TrashIcon />
+        </Button>
       </div>
     </div>
   );
 }
 
-/** Preview, replace and remove for the picture inside a photo or image layer. */
+/** Preview, replace and remove for the picture inside a layer. */
 function ImageFile({
   element,
   onChange,
@@ -331,16 +238,12 @@ function ImageFile({
 }) {
   const changeRef = React.useRef(onChange);
   changeRef.current = onChange;
-  const isPhoto = element.kind === "photo";
   const replace = async (file: File) => {
     onError(null);
     try {
       const { image, width, height } = await uploadImage(file);
       const aspect = width / height;
-      changeRef.current(
-        isPhoto ? { image, focusX: 0.5, focusY: 0.35, zoom: 1 } : { image, aspect, h: element.w / aspect },
-        isPhoto ? "Speaker photo" : "Replace image",
-      );
+      changeRef.current({ image, aspect, h: element.w / aspect }, "Replace image");
     } catch (reason) {
       onError(reason instanceof Error ? reason.message : "The image could not be added.");
     }
@@ -351,38 +254,6 @@ function ImageFile({
       accept={IMAGE_ACCEPT}
       preview={src ? { src, id: element.image, alt: element.name } : undefined}
       onFileSelect={(file) => void replace(file)}
-      onClear={isPhoto ? () => onChange({ image: "" }, "Remove photo") : undefined}
     />
-  );
-}
-
-function PhotoCrop({ element, onChange }: { element: SceneElement; onChange: Change }) {
-  return (
-    <>
-      <Slider
-        name="Photo zoom"
-        min={100}
-        max={300}
-        unit="%"
-        value={Math.round(element.zoom * 100)}
-        onValueChange={(value, meta) => onChange({ zoom: value / 100 }, "Photo zoom", meta)}
-      />
-      <Slider
-        name="Photo left / right"
-        min={0}
-        max={100}
-        unit="%"
-        value={Math.round(element.focusX * 100)}
-        onValueChange={(value, meta) => onChange({ focusX: value / 100 }, "Photo crop", meta)}
-      />
-      <Slider
-        name="Photo up / down"
-        min={0}
-        max={100}
-        unit="%"
-        value={Math.round(element.focusY * 100)}
-        onValueChange={(value, meta) => onChange({ focusY: value / 100 }, "Photo crop", meta)}
-      />
-    </>
   );
 }

@@ -1,4 +1,3 @@
-import "@fontsource-variable/roboto-mono";
 import { composeToolcraftApp } from "@/toolcraft/runtime/react";
 
 import { newCracks, randomize } from "./actions";

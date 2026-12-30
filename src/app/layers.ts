@@ -1,8 +1,6 @@
 import { createElement, type SceneElement } from "./elements";
 import { uploadImage, type UploadedImage } from "./images/image-store";
-import { getFormat } from "./formats";
-import { constrain, type Bounds } from "./layout";
-import { textMeasure } from "./scene/draw-elements";
+import type { Bounds } from "./layout";
 
 type Point = { x: number; y: number };
 
@@ -10,8 +8,14 @@ const GRID = 16;
 
 /** Puts a new layer where it covers the least of what is there, as central as possible. */
 function place(element: SceneElement, elements: readonly SceneElement[], bounds: Bounds, at?: Point): SceneElement {
-  const put = (x: number, y: number) =>
-    constrain({ ...element, x: Math.round(x), y: Math.round(y) }, bounds, textMeasure);
+  const put = (x: number, y: number) => {
+    const next = { ...element, x: Math.round(x), y: Math.round(y) };
+    next.w = Math.min(next.w, bounds.right - bounds.left);
+    next.h = Math.min(next.h, bounds.bottom - bounds.top);
+    next.x = Math.min(Math.max(next.x, bounds.left), bounds.right - next.w);
+    next.y = Math.min(Math.max(next.y, bounds.top), bounds.bottom - next.h);
+    return next;
+  };
   if (at) return put(at.x - element.w / 2, at.y - element.h / 2);
   const taken = elements.filter((item) => item.visible);
   const { w, h } = put(bounds.left, bounds.top);
@@ -37,46 +41,6 @@ function place(element: SceneElement, elements: readonly SceneElement[], bounds:
     }
   }
   return put(best.x, best.y);
-}
-
-export function createTextLayer(elements: readonly SceneElement[], bounds: Bounds): SceneElement {
-  const width = bounds.right - bounds.left;
-  const size = Math.max(16, Math.round(Math.min(width, bounds.bottom - bounds.top) * 0.055));
-  return place(
-    createElement({
-      id: crypto.randomUUID(),
-      kind: "text",
-      name: "Text",
-      text: "New text",
-      size,
-      w: Math.round(width * 0.4),
-      h: Math.round(size * 1.3),
-    }),
-    elements,
-    bounds,
-  );
-}
-
-/** Same size as the format's own speaker photo, so several speakers match. */
-export function createPhotoLayer(
-  elements: readonly SceneElement[],
-  bounds: Bounds,
-  formatId: unknown,
-): SceneElement {
-  const photos = elements.filter((element) => element.kind === "photo");
-  const model = photos.find((element) => element.visible) ?? getFormat(formatId)?.slots.photo;
-  const side = Math.round(Math.min(bounds.right - bounds.left, bounds.bottom - bounds.top) * 0.28);
-  return place(
-    createElement({
-      id: crypto.randomUUID(),
-      kind: "photo",
-      name: `Speaker photo ${photos.length + 1}`,
-      w: model?.w ?? side,
-      h: model?.h ?? side,
-    }),
-    elements,
-    bounds,
-  );
 }
 
 function createImageLayer(

@@ -55,7 +55,7 @@ function slider(
 
 const format = getFormat(DEFAULT_FORMAT_ID)!;
 const inArea = when("area.coverage", "area");
-const moving = when("motion.style", "sway", "wave", "break", "pulse");
+const moving = when("motion.style", "sway", "wave", "break");
 
 export const appSchema = defineToolcraft({
   defaults: appDefaults,
@@ -113,7 +113,7 @@ export const appSchema = defineToolcraft({
               ink: {
                 type: "color",
                 target: "style.ink",
-                label: "Text and logos",
+                label: "Picture tint",
                 defaultValue: DESIGN_DEFAULTS["style.ink"],
                 applicability: always,
               },
@@ -202,7 +202,7 @@ export const appSchema = defineToolcraft({
               source: {
                 type: "select",
                 target: "art.source",
-                label: "Lettering",
+                label: "Lettering pattern",
                 options: [
                   { value: "logo", label: "Show & Tell" },
                   { value: "show", label: "Show" },
@@ -231,8 +231,8 @@ export const appSchema = defineToolcraft({
                 applicability: when("art.fill", "outline"),
               }),
               opacity: slider("art.opacity", "Opacity"),
-              quiet: slider("art.quiet", "Clear behind text", {
-                description: "Fades the lettering around text and logos so they stay readable.",
+              quiet: slider("art.quiet", "Clear behind pictures", {
+                description: "Fades the lettering around pictures so they stay readable.",
               }),
             },
           },
@@ -254,7 +254,7 @@ export const appSchema = defineToolcraft({
                 applicability: always,
               },
               seed: slider("glass.seed", "Seed", { min: 1, max: 999, unit: "" }),
-              pieces: slider("glass.pieces", "Pieces", { min: 2, max: 90, unit: "" }),
+              pieces: slider("glass.pieces", "Pieces", { min: 2, max: 90, unit: "", step: 1 }),
               curve: slider("glass.curve", "Crack curve"),
               impact: {
                 type: "vector",
@@ -283,6 +283,70 @@ export const appSchema = defineToolcraft({
               frost: slider("glass.frost", "Frost"),
               shine: slider("glass.shine", "Shine"),
               light: slider("glass.light", "Light angle", { min: -180, max: 180, unit: "°" }),
+            },
+          },
+          {
+            id: "pulse",
+            title: "Pulse",
+            controls: {
+              style: {
+                type: "select",
+                target: "pulse.style",
+                label: "Pulse style",
+                description:
+                  "Glass rings radiate from the centre like sound waves. Smooth pulses breathe softly; dynamic ones hit hard and fast.",
+                options: [
+                  { value: "smooth", label: "Smooth" },
+                  { value: "dynamic", label: "Dynamic" },
+                  { value: "brisk", label: "Brisk" },
+                  { value: "steps", label: "Stepped" },
+                ],
+                defaultValue: DESIGN_DEFAULTS["pulse.style"],
+                applicability: always,
+              },
+              size: slider("pulse.size", "Ring thickness", {
+                min: 20,
+                max: 220,
+                description: "How wide each wave ring is.",
+              }),
+              rings: {
+                ...slider("pulse.rings", "Rings", {
+                  min: 1,
+                  max: 8,
+                  step: 1,
+                  unit: "",
+                  description: "How many rings travel out from the centre at once.",
+                }),
+                variant: "discrete",
+              },
+              amount: slider("pulse.amount", "Pulse strength", {
+                description: "How strongly the waves bend, split and light the glass.",
+              }),
+              speed: {
+                ...slider("pulse.speed", "Pulses per loop", {
+                  min: 1,
+                  max: 6,
+                  step: 1,
+                  unit: "",
+                  description: "How often a new pulse leaves the centre during one loop.",
+                }),
+                variant: "discrete",
+              },
+              width: slider("pulse.width", "Wave sharpness", {
+                description: "Soft wash or crisp, clearly outlined rings.",
+              }),
+              shine: slider("pulse.shine", "Rim glow", {
+                description: "How bright the wave fronts catch the light.",
+              }),
+              center: {
+                type: "vector",
+                target: "pulse.center",
+                label: "Pulse center",
+                description: "Where the sound waves start. Leave at 0, 0 for the centre of the artboard.",
+                coordinateMode: "screen",
+                defaultValue: DESIGN_DEFAULTS["pulse.center"],
+                applicability: always,
+              },
             },
           },
           {
@@ -352,7 +416,6 @@ export const appSchema = defineToolcraft({
                   { value: "sway", label: "Sway" },
                   { value: "wave", label: "Wave" },
                   { value: "break", label: "Break and rejoin" },
-                  { value: "pulse", label: "Shock wave" },
                 ],
                 defaultValue: DESIGN_DEFAULTS["motion.style"],
                 applicability: always,

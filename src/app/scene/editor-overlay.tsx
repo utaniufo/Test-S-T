@@ -1,12 +1,9 @@
 import * as React from "react";
 import { useToolcraftDispatch, useToolcraftSelector } from "@/toolcraft/runtime/react";
-import { FONT_FAMILY } from "../brand";
-import { getTracking, getAspect, getTrackingShift, type SceneElement } from "../elements";
+import { getAspect, type SceneElement } from "../elements";
 import { readNumber, type DesignTarget } from "../settings";
 import { addImageLayers } from "../layers";
 import { constrain, getBounds, readPadding, type Bounds } from "../layout";
-import { uploadImage } from "../images/image-store";
-import { textMeasure } from "./draw-elements";
 import { AREA_ID, select, useSelection } from "./selection";
 import styles from "./editor-overlay.module.css";
 
@@ -83,12 +80,10 @@ function snap(box: Box, linesX: readonly number[], linesY: readonly number[], re
 
 export function EditorOverlay({
   elements,
-  ink,
   width,
   height,
 }: {
   elements: readonly SceneElement[];
-  ink: string;
   width: number;
   height: number;
 }): React.JSX.Element {
@@ -122,7 +117,7 @@ export function EditorOverlay({
         type: "controls.setValue",
         target: "layout.elements",
         value: elements.map((element) =>
-          element.id === id ? constrain({ ...element, ...patch }, bounds, textMeasure) : element,
+          element.id === id ? constrain({ ...element, ...patch }, bounds) : element,
         ),
         history: "merge",
         historyGroup: group,
@@ -203,13 +198,7 @@ export function EditorOverlay({
       w: Math.round(box.w),
       h: aspect ? Math.round(box.w) / aspect : Math.round(box.h),
     };
-    const element = elements.find((item) => item.id === id);
-    // Corner handles scale the type with the box; side handles only reflow it.
-    const patch =
-      element?.kind === "text" && CORNERS.includes(drag.handle) && event.metaKey
-        ? { ...rounded, size: Math.max(8, Math.round(element.size * (rounded.w / element.w))) }
-        : rounded;
-    commitElement(id, patch, drag.group, drag.handle === "move" ? "Move layer" : "Resize layer");
+    commitElement(id, rounded, drag.group, drag.handle === "move" ? "Move layer" : "Resize layer");
   };
 
   const end = (event: React.PointerEvent<HTMLElement>) => {
@@ -222,7 +211,7 @@ export function EditorOverlay({
   const selected = elements.find((element) => element.id === selection.id);
 
   React.useEffect(() => {
-    if (!selected || selection.editing) return;
+    if (!selected) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
       if (target?.closest("input,textarea,button,[role=slider],[contenteditable=true],[role=combobox]")) return;
@@ -244,9 +233,6 @@ export function EditorOverlay({
         );
       } else if (event.key === "Escape") {
         select(null);
-      } else if (event.key === "Enter" && selected.kind === "text") {
-        event.preventDefault();
-        select(selected.id, true);
       } else if (event.key === "Backspace" || event.key === "Delete") {
         event.preventDefault();
         commitElement(selected.id, { visible: false }, `hide:${selected.id}`, "Hide layer");
@@ -255,9 +241,9 @@ export function EditorOverlay({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [commitElement, selected, selection.editing]);
+  }, [commitElement, selected]);
 
-  /** Files dropped on an avatar replace its photo; anywhere else they become layers. */
+  /** Files dropped on the artboard become picture layers. */
   const drop = async (event: React.DragEvent<HTMLElement>) => {
     const files = [...event.dataTransfer.files];
     if (!files.length) return;
@@ -269,20 +255,9 @@ export function EditorOverlay({
       x: ((event.clientX - scene.left) / scene.width) * width,
       y: ((event.clientY - scene.top) / scene.height) * height,
     };
-    const id = (event.target as HTMLElement).closest<HTMLElement>("[data-element-id]")?.dataset.elementId;
-    const photo = elements.find((element) => element.id === id && element.kind === "photo");
     const save = (value: SceneElement[], label: string) =>
       dispatch({ type: "controls.setValue", target: "layout.elements", value, label });
     try {
-      if (photo) {
-        const { image } = await uploadImage(files[0]!);
-        save(
-          elementsRef.current.map((element) => (element.id === photo.id ? { ...element, image } : element)),
-          "Speaker photo",
-        );
-        select(photo.id);
-        return;
-      }
       const result = await addImageLayers(files, () => elementsRef.current, bounds, point);
       if (result.lastId) {
         save(result.elements, "Add image");
@@ -359,29 +334,18 @@ export function EditorOverlay({
         if (!element.visible) return null;
         const isSelected = element.id === selection.id;
         const aspect = getAspect(element);
-        if (isSelected && selection.editing && element.kind === "text") {
-          return (
-            <InlineTextEditor
-              key={element.id}
-              element={element}
-              ink={ink}
-              onChange={(text) => commitElement(element.id, { text }, `type:${element.id}`, "Edit text")}
-            />
-          );
-        }
         return (
           <div
             key={element.id}
             className={styles.element}
             data-element-id={element.id}
             data-selected={isSelected || undefined}
-            data-empty={(element.kind === "photo" && !element.image) || undefined}
+            data-empty={!element.image || undefined}
             style={boxStyle(element)}
             onPointerDown={(event) => begin(event, element.id, "move", element)}
             onPointerMove={(event) => move(event, element.id)}
             onPointerUp={end}
             onPointerCancel={end}
-            onDoubleClick={() => element.kind === "text" && select(element.id, true)}
           >
             {isSelected ? handles(element.id, element, aspect ? CORNERS : ALL_HANDLES, aspect) : null}
           </div>
@@ -390,68 +354,5 @@ export function EditorOverlay({
       {guides.x === null ? null : <i className={styles.guideX} style={{ left: guides.x }} />}
       {guides.y === null ? null : <i className={styles.guideY} style={{ top: guides.y }} />}
     </div>
-  );
-}
-
-function InlineTextEditor({
-  element,
-  ink,
-  onChange,
-}: {
-  element: SceneElement;
-  ink: string;
-  onChange: (text: string) => void;
-}): React.JSX.Element {
-  const ref = React.useRef<HTMLTextAreaElement>(null);
-  const [contentHeight, setContentHeight] = React.useState(element.h);
-
-  React.useLayoutEffect(() => {
-    const node = ref.current!;
-    node.style.height = "0px";
-    setContentHeight(node.scrollHeight);
-    node.style.height = "";
-  }, [element.text, element.size, element.w, element.lineHeight, element.letterSpacing, element.weight]);
-
-  React.useEffect(() => {
-    ref.current?.focus({ preventScroll: true });
-    ref.current?.select();
-  }, []);
-
-  const offset =
-    element.valign === "bottom"
-      ? element.h - contentHeight
-      : element.valign === "middle"
-        ? (element.h - contentHeight) / 2
-        : 0;
-
-  return (
-    <textarea
-      ref={ref}
-      className={styles.editor}
-      aria-label={`Edit ${element.name}`}
-      spellCheck={false}
-      value={element.text}
-      style={{
-        left: element.x + getTrackingShift(element),
-        top: element.y + offset,
-        width: element.w,
-        height: contentHeight,
-        color: ink,
-        caretColor: ink,
-        fontFamily: `"${FONT_FAMILY}", monospace`,
-        fontSize: element.size,
-        fontWeight: element.weight,
-        lineHeight: element.lineHeight,
-        letterSpacing: getTracking(element),
-        textAlign: element.align,
-      }}
-      onBlur={() => select(element.id)}
-      onChange={(event) => onChange(event.target.value)}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key === "Escape") event.currentTarget.blur();
-      }}
-      onPointerDown={(event) => event.stopPropagation()}
-    />
   );
 }

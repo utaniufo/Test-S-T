@@ -3,9 +3,7 @@ import { FloppyDiskIcon, TrashIcon } from "@phosphor-icons/react";
 import type { ToolcraftCustomControlRendererProps } from "@/toolcraft/runtime/react";
 import { Button, Switch, TextInput } from "@/toolcraft/ui";
 import { applyDesign } from "../actions";
-import { readElements } from "../elements";
 import { getFormat } from "../formats";
-import { fitTextSize } from "../scene/draw-elements";
 import { renderDesign } from "../scene/export-frame";
 import { select } from "../scene/selection";
 import { DESIGN_DEFAULTS, DESIGN_TARGETS, readText, type DesignValues } from "../settings";
@@ -17,24 +15,10 @@ import {
 } from "../templates/template-store";
 import styles from "./controls.module.css";
 
-/** Puts the text and speaker photos now on the artboard into the template's own layout. */
-function withCurrentText(templateValues: DesignValues, currentValues: DesignValues): unknown {
-  const current = new Map(
-    readElements(currentValues["layout.elements"]).map((element) => [element.id, element]),
-  );
-  return readElements(templateValues["layout.elements"]).map((element) => {
-    const source = current.get(element.id);
-    if (element.kind === "photo") return { ...element, image: source?.image || element.image };
-    if (element.kind !== "text" || !source || source.text === element.text) return element;
-    const next = { ...element, text: source.text };
-    return { ...next, size: fitTextSize(next) };
-  });
-}
-
 export function TemplateGallery({ state, dispatch }: ToolcraftCustomControlRendererProps) {
   const { templates, writable } = useTemplates();
   const [name, setName] = React.useState("");
-  const [keepText, setKeepText] = React.useState(false);
+  const [keepPictures, setKeepPictures] = React.useState(false);
   const [pendingDelete, setPendingDelete] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -73,8 +57,8 @@ export function TemplateGallery({ state, dispatch }: ToolcraftCustomControlRende
       width: template.width,
       height: template.height,
       durationSeconds: template.durationSeconds,
-      values: keepText
-        ? { ...values, "layout.elements": withCurrentText(values, state.values) }
+      values: keepPictures
+        ? { ...values, "layout.elements": state.values["layout.elements"] ?? values["layout.elements"] }
         : values,
     });
   };
@@ -92,7 +76,7 @@ export function TemplateGallery({ state, dispatch }: ToolcraftCustomControlRende
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       {templates.length > 0 ? (
         <>
-          <Switch name="Keep my text and photos" checked={keepText} onCheckedChange={setKeepText} />
+          <Switch name="Keep my pictures" checked={keepPictures} onCheckedChange={setKeepPictures} />
           <ul className={styles.gallery} aria-label="Templates">
             {templates.map((template) => (
               <li key={template.id} className={styles.template} onPointerLeave={() => setPendingDelete(null)}>

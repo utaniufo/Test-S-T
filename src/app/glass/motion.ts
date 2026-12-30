@@ -1,5 +1,5 @@
+import { MAX_PULSE_RINGS, type GlassParams, type PulseStyle } from "./params";
 import type { Piece } from "./fracture";
-import type { GlassParams } from "./params";
 
 const TAU = Math.PI * 2;
 
@@ -69,18 +69,6 @@ export function writePieces(
         if (!strips) turn += r0 * opened * 0.3;
         break;
       }
-      case "pulse": {
-        // A shock wave leaves the point of impact and fades before the loop ends.
-        const local = (progress * cycles) % 1;
-        const distance = Math.hypot(piece.cx - origin.x, piece.cy - origin.y) / unit;
-        const front = Math.exp(-(((distance - local * 1.7 + 0.12) / 0.14) ** 2));
-        const fade = Math.sin(Math.PI * Math.min(1, local * 1.04)) ** 0.5 || 0;
-        const angle = Math.atan2(piece.cy - origin.y, piece.cx - origin.x);
-        tiltX += Math.cos(angle) * front * fade * amount * 1.6;
-        tiltY += Math.sin(angle) * front * fade * amount * 1.6;
-        gap = front * fade * amount * unit * 0.004;
-        break;
-      }
       default:
         break;
     }
@@ -106,4 +94,96 @@ export function getArtShift(params: GlassParams, progress: number, unit: number)
 export function getSweep(params: GlassParams, progress: number): number {
   if (params.motion === "none" || !params.sweep) return 99;
   return -2.6 + progress * 5.2;
+}
+
+/** Reach of the pulse wave in one loop, in units. */
+export const PULSE_REACH = 1.85;
+/** Share of a turn a ring spends travelling; the rest is fade-out. */
+export const PULSE_TRAVEL = 0.72;
+/** A pulse loop contains this many ring turns; makes all three speeds integers. */
+export const PULSE_TURNS = 6;
+
+/** Sharpness of one ring, in units: how quickly the wave front falls off. */
+export function getPulseWidth(params: GlassParams): number {
+  const base = 0.07 + params.pulseWidth * 0.46;
+  // Dynamic pulses have a needle-sharp front; smooth ones are broad and soft.
+  const shape = { smooth: 1.25, dynamic: 0.72, brisk: 0.9, steps: 0.8 }[params.pulseStyle];
+  return base * shape;
+}
+
+/**
+ * Turns a wave value into displacement. `smooth` is a sine-like wash, `dynamic`
+ * a sharp crest, `brisk` a front that snaps out and eases back, `steps` a
+ * staircase of glass shelves.
+ */
+export function shapePulse(style: PulseStyle, value: number): number {
+  switch (style) {
+    case "dynamic":
+      return Math.sign(value) * Math.pow(Math.abs(value), 1.7) * 1.25;
+    case "brisk":
+      return Math.tanh(value * 2.6) * 1.1;
+    case "steps": {
+      const levels = 3;
+      const stepped = Math.round(value * levels) / levels;
+      return 0.6 * stepped + 0.4 * value;
+    }
+    default:
+      return value;
+  }
+}
+
+/** Size of one pulse ring (its radial thickness) in artboard pixels. */
+export function getPulseThickness(params: GlassParams, unit: number): number {
+  return Math.max(unit * 0.06, unit * 0.1 + params.pulseSize * unit * 0.9);
+}
+
+/** Overall pulse strength, 0..1. */
+export function getPulseStrength(params: GlassParams): number {
+  return params.pulseAmount;
+}
+
+/**
+ * The wave rings for one moment of the loop. Four values per ring:
+ *   [amplitude, radius (px), thickness (px), phase (radians)]
+ * Around the pulse centre the shader draws a ring:
+ *   - a gaussian profile of `thickness` px wide that rises at `radius`, and
+ *   - a wave inside it: `sin(k * r + phase)` where `k` is set by the pulse
+ *     size, so `phase` rocks the crests in place like a breathing membrane.
+ * Each ring leaves the centre after the previous one and fades out before
+ * the loop wraps, so the loop is seamless and the pulse reads as sound waves
+ * travelling outwards through glass.
+ */
+export function getPulseRings(params: GlassParams, progress: number, unit: number): Float32Array {
+  const rings = Math.max(1, Math.min(MAX_PULSE_RINGS, Math.round(params.pulseRings)));
+  // Pulses per loop: each ring makes a whole number of turns (6, 3, 2, ..., 1)
+  // so the wave phase matches where the loop meets itself.
+  const speed = Math.max(1, Math.min(6, Math.round(params.pulseSpeed)));
+  const turns = Math.max(1, Math.round(PULSE_TURNS / speed));
+  const thickness = getPulseThickness(params, unit);
+  const strength = getPulseStrength(params);
+  const boost = params.pulseStyle === "dynamic" ? 1.6 : params.pulseStyle === "brisk" ? 1.3 : 1;
+  const out = new Float32Array(MAX_PULSE_RINGS * 4);
+
+  for (let i = 0; i < rings; i += 1) {
+    const offset = i / rings;
+    const local = (progress * turns + offset) % 1;
+    // A ring travels for 72% of its turn, then fades at the edge.
+    const travel = Math.min(1, local / PULSE_TRAVEL);
+    const radius = travel * PULSE_REACH * unit;
+    const fadeIn = Math.min(1, travel / 0.07);
+    const fadeOut = 1 - Math.pow(Math.max(0, (travel - 0.4) / 0.6), 2.2);
+    const amplitude = Math.max(0, fadeIn * fadeOut) * strength * boost;
+    // The crest rocks in place; the whole loop is always a whole number of waves.
+    const wave = progress * TAU * PULSE_TURNS;
+    const phase =
+      params.pulseStyle === "smooth"
+        ? Math.sin(wave) * Math.PI * 0.55
+        : params.pulseStyle === "dynamic"
+          ? Math.sin(wave * 2) * Math.PI * 0.85
+          : params.pulseStyle === "steps"
+            ? 0
+            : Math.sin(wave) * Math.PI * 0.35;
+    out.set([amplitude, radius, thickness, phase], i * 4);
+  }
+  return out;
 }

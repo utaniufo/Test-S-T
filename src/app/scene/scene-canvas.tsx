@@ -8,10 +8,9 @@ import { getToolcraftTimelineLoopProgress } from "@/toolcraft/runtime";
 import { readElements, type SceneElement } from "../elements";
 import { createGlassEngine, type GlassEngine } from "../glass/engine";
 import { useImages } from "../images/image-store";
-import { DESIGN_TARGETS, readGlassParams, readText, type DesignValues } from "../settings";
-import { drawElements, getInkBoxes, loadFonts } from "./draw-elements";
+import { DESIGN_TARGETS, readGlassParams, type DesignValues } from "../settings";
+import { drawElements } from "./draw-elements";
 import { EditorOverlay } from "./editor-overlay";
-import { useSelection } from "./selection";
 import styles from "./scene-canvas.module.css";
 import { useFitArtboard } from "./use-fit-artboard";
 
@@ -42,11 +41,16 @@ function GlassLayer({ width, height, scale }: { width: number; height: number; s
   const [revision, redraw] = React.useReducer((value: number) => value + 1, 0);
   const values = useToolcraftSelector((state) => state.values, sameDesign);
   const progress = useToolcraftSelector((state) => getToolcraftTimelineLoopProgress(state.timeline));
-  const elements = values["layout.elements"];
-  const inkBoxes = React.useMemo(() => getInkBoxes(readElements(elements)), [elements]);
+  const boxes = React.useMemo(
+    () =>
+      readElements(values["layout.elements"])
+        .filter((element) => element.visible && element.image)
+        .map(({ x, y, w, h }) => ({ x, y, w, h })),
+    [values],
+  );
   const params = React.useMemo(
-    () => readGlassParams(values, { width, height }, inkBoxes),
-    [values, width, height, inkBoxes],
+    () => readGlassParams(values, { width, height }, boxes),
+    [values, width, height, boxes],
   );
 
   React.useLayoutEffect(() => {
@@ -86,34 +90,18 @@ function GlassLayer({ width, height, scale }: { width: number; height: number; s
 
 function ElementsLayer({
   elements,
-  ink,
   width,
   height,
   scale,
   images,
 }: {
   elements: readonly SceneElement[];
-  ink: string;
   width: number;
   height: number;
   scale: number;
   images: number;
 }) {
   const canvasRef = React.useRef<HTMLCanvasElement>(null);
-  const { id, editing } = useSelection();
-  const skipId = editing ? id : null;
-  const [fontRevision, fontReady] = React.useReducer((value: number) => value + 1, 0);
-  const text = elements.map((element) => element.text).join("");
-
-  React.useEffect(() => {
-    let active = true;
-    void loadFonts(elements).then(() => active && fontReady());
-    return () => {
-      active = false;
-    };
-    // Only new characters can require another font file.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
 
   React.useLayoutEffect(() => {
     const canvas = canvasRef.current!;
@@ -125,8 +113,8 @@ function ElementsLayer({
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, pixelWidth, pixelHeight);
     context.setTransform(pixelWidth / width, 0, 0, pixelHeight / height, 0, 0);
-    drawElements(context, elements, { ink, skipId });
-  }, [elements, ink, width, height, scale, images, skipId, fontRevision]);
+    drawElements(context, elements);
+  }, [elements, width, height, scale, images]);
 
   return <canvas ref={canvasRef} className={styles.layer} />;
 }
@@ -134,7 +122,6 @@ function ElementsLayer({
 export function SceneCanvas(): React.JSX.Element | null {
   const frame = useToolcraftProductSceneFrame();
   const rawElements = useToolcraftSelector((state) => state.values["layout.elements"]);
-  const ink = useToolcraftSelector((state) => readText(state.values, "style.ink"));
   const elements = React.useMemo(() => readElements(rawElements), [rawElements]);
   const images = useImages(elements);
   const width = frame.kind === "ready" ? frame.rect.width : 1;
@@ -145,15 +132,8 @@ export function SceneCanvas(): React.JSX.Element | null {
   return (
     <div className={styles.scene}>
       <GlassLayer width={width} height={height} scale={scale} />
-      <ElementsLayer
-        elements={elements}
-        ink={ink}
-        width={width}
-        height={height}
-        scale={scale}
-        images={images}
-      />
-      <EditorOverlay elements={elements} ink={ink} width={width} height={height} />
+      <ElementsLayer elements={elements} width={width} height={height} scale={scale} images={images} />
+      <EditorOverlay elements={elements} width={width} height={height} />
     </div>
   );
 }

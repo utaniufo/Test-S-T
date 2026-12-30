@@ -44,18 +44,10 @@ export function scalePadding(
   };
 }
 
-export type TextMeasure = {
-  height: (element: SceneElement) => number;
-  fit: (element: SceneElement) => number;
-};
-
 const clamp = (value: number, min: number, max: number) => Math.min(Math.max(value, min), Math.max(min, max));
 
-/**
- * Moves, and only if needed shrinks, a layer so it stays inside the padding.
- * Text boxes grow with their text, so no line can hang out over the edge.
- */
-export function constrain(element: SceneElement, bounds: Bounds, measure?: TextMeasure): SceneElement {
+/** Moves, and only if needed shrinks, a layer so it stays inside the padding. */
+export function constrain(element: SceneElement, bounds: Bounds): SceneElement {
   const maxW = bounds.right - bounds.left;
   const maxH = bounds.bottom - bounds.top;
   const aspect = getAspect(element);
@@ -66,19 +58,6 @@ export function constrain(element: SceneElement, bounds: Bounds, measure?: TextM
   } else {
     next.w = Math.min(element.w, maxW);
     next.h = Math.min(element.h, maxH);
-  }
-  if (element.kind === "text" && measure) {
-    let needed = measure.height(next);
-    if (needed > maxH) {
-      next.size = measure.fit({ ...next, h: maxH });
-      needed = measure.height(next);
-    }
-    if (needed > next.h + 2) {
-      const grown = Math.min(needed, maxH);
-      const share = element.valign === "bottom" ? 1 : element.valign === "middle" ? 0.5 : 0;
-      next.y -= (grown - next.h) * share;
-      next.h = grown;
-    }
   }
   next.x = clamp(next.x, bounds.left, bounds.right - next.w);
   next.y = clamp(next.y, bounds.top, bounds.bottom - next.h);
