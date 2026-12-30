@@ -51,11 +51,12 @@ uniform float uQuietAmount;
 uniform vec4 uPulse[${MAX_PULSE_RINGS}]; // per ring: amplitude, radius, thickness, phase
 uniform int uPulseCount;
 uniform vec2 uPulseCenter;  // heart of the pulse, artboard px
-uniform float uPulseSize;   // wavelength of the wave inside a ring, px
+uniform float uPulseSize;   // radius of the ring's wave pattern (crests per ring = radius / size), px
 uniform int uPulseStyle;    // 0 smooth, 1 dynamic, 2 brisk, 3 steps
 out vec4 outColor;
 
 const int WAVES = 14;
+const float TAU = 6.2831853;
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -186,27 +187,43 @@ void main() {
 
   // 2b. Pulse: glass rings travel out from the heart of the effect like
   // sound waves. Each ring is a gaussian wave front in the distance from the
-  // centre; the wave inside it bends the surface along the radius, opens a
-  // hairline gap and catches the light on its crest.
+  // centre. Inside the front the glass is shaped like a wave pattern: an
+  // integral of whole waves as the ring grows, so crests sit on fixed radii
+  // from the centre (they stretch out as the wave travels) and the rocking
+  // phase breathes them in and out. The pattern bends the normal along the
+  // radius, opens a hairline gap and catches the light on its crest.
   vec2 fromPulse = p - uPulseCenter;
   float pulseDist = max(length(fromPulse), 1e-3);
   vec2 pulseRadial = fromPulse / pulseDist;
-  float pulse = 0.0;     // signed bending of the normal, -1..1
-  float pulseGap = 0.0;  // 0..1 how far the ring splits the glass
+  float pulse = 0.0;     // signed wave value of the strongest ring here, -1..1
+  float pulseGap = 0.0;  // 0..1 how far the ring splits the glass (shared with shadows)
   float pulsePeak = 0.0; // 0..1 wave crest brightness
+  float pulseFront = 0.0; // 0..1 strength of the wave front at the ring's radius
+  const float PULSE_WAVES = 3.0; // whole waves across the ring's wave pattern
   for (int i = 0; i < ${MAX_PULSE_RINGS}; i++) {
     if (i >= uPulseCount) break;
     vec4 ring = uPulse[i];
     float r = pulseDist - ring.y;
     float front = exp(-(r * r) / max(ring.z * ring.z, 1e-4));
-    float wave = sin(r * 6.2831853 / max(uPulseSize, 1.0) + ring.w);
+    float inner = clamp(pulseDist / max(ring.y, 1.0), 0.0, 1.0);
+    float swing = max(ring.y / max(uPulseSize, 1.0), 1.0);
+    float phase = TAU * PULSE_WAVES * swing * inner + ring.w;
+    float wave = sin(phase);
     pulse += front * wave * ring.x;
-    pulseGap = max(pulseGap, front * ring.x * (0.55 + 0.45 * wave));
-    pulsePeak = max(pulsePeak, front * max(wave, 0.0) * ring.x);
+    pulseGap = max(pulseGap, front * ring.x * (0.5 + 0.5 * wave) * inner);
+    pulsePeak = max(pulsePeak, front * ring.x * max(wave, 0.0));
+    pulseFront = max(pulseFront, front * ring.x);
   }
-  vec2 pulseBend = pulseRadial * shapePulse(clamp(pulse, -1.0, 1.0)) * 0.85;
+  pulse = clamp(pulse, -1.0, 1.0);
+  vec2 pulseBend = pulseRadial * shapePulse(pulse) * 0.85;
   pulseGap = clamp(pulseGap, 0.0, 1.0);
   pulsePeak = clamp(pulsePeak, 0.0, 1.0);
+  pulseFront = clamp(pulseFront, 0.0, 1.0);
+  // The side light of the wave: the radial slope of the pattern throws a
+  // bright side and a shaded side around the circle, so a ring reads as glass
+  // even with no cracks or artwork near it.
+  float pulseSlope = shapePulse(clamp(pulse, -1.0, 1.0)) * (1.0 - pulse * pulse * 0.5);
+  float pulseSided = dot(pulseRadial, uLight);
 
   vec2 normal = pieceB.xy + belly * bellyAmount + ripple + bevel * 1.15 + pulseBend;
 
@@ -243,6 +260,8 @@ void main() {
   float shine = uShine;
   const vec3 SHADE = vec3(0.30, 0.36, 0.62);
   color *= 1.0 - SHADE * clamp(shade * 0.36 * shine, 0.0, 0.6);
+  // A split opens into the shadow, so the hairline reads as a groove.
+  color *= 1.0 - SHADE * clamp(pulseGap * 0.26 * shine, 0.0, 0.34);
 
   vec2 view = (p - uRegion.xy - uRegion.zw * 0.5) / uUnit;
   float across = dot(view + normal * 1.5, uLight);
@@ -270,13 +289,21 @@ void main() {
   float seamLight = 0.25 + 0.75 * smoothstep(-0.3, 0.8, dot(edgeNormal, -uLight));
   color += (1.0 - color) * clamp(seam * seamLight * shine * 0.8, 0.0, 1.0) * mix(1.0, 0.45, darkness);
 
-  // Pulse rim: lit on the side facing the light, shaded on the far side, with
-  // a bright glint on the crest. This is what makes the waves read as glass
-  // even when no cracks are visible.
-  float pulseRim = pulsePeak * clamp(shine * 1.25 + 0.15, 0.0, 1.0);
-  float pulseSided = 0.55 + 0.45 * dot(pulseRadial, uLight);
-  color += (1.0 - color) * clamp(pulseRim * pulseSided * mix(0.95, 0.7, darkness), 0.0, 0.9);
-  color *= 1.0 - SHADE * clamp(pulseGap * 0.35 * shine, 0.0, 0.5);
+  // Pulse glass: shaded on the side the pattern turns away from the light,
+  // lit on the side it turns towards it. Shading works on any background, so
+  // the rings stay visible over a plain sheet with no cracks or artwork.
+  float pulseLight = clamp(shine * 1.2 + 0.12, 0.0, 1.0);
+  float pulseDark = clamp(-pulseSlope * pulseSided * pulseFront, 0.0, 1.0);
+  // Full-strength waves keep the ripple concave in the gap's shadow.
+  float pulseTotal = clamp(abs(pulseSlope) * pulseFront, 0.0, 1.0);
+  color *= 1.0 - SHADE * clamp(pulseDark * 0.45 * mix(0.85, 1.0, shine), 0.0, 0.35);
+  color *= 1.0 - SHADE * clamp(pulseTotal * 0.12 * pulseLight, 0.0, 0.16);
+  // The wave front is the bright rim of the ring, stronger where it faces the light.
+  float pulseRim = clamp(pulseFront * (0.55 + 0.45 * pulseSided), 0.0, 1.0) * pulseLight;
+  color += (1.0 - color) * clamp(pulseRim * 0.32 * mix(0.95, 0.5, darkness), 0.0, 0.6);
+  // Crests catch a glint, like the crack sparkle but round.
+  float pulseGlint = pulsePeak * pulseLight;
+  color += (1.0 - color) * clamp(pulseGlint * 0.62 * mix(1.0, 0.65, darkness), 0.0, 0.9);
 
   // Between separated pieces the bare artwork shows, slightly in shadow.
   if (plate < 1.0) {
@@ -285,12 +312,20 @@ void main() {
     if (uMask == 3) bare = uBackground;
     color = mix(bare, color, plate);
   }
-  // A pulse crest splits the sheet for a moment: bare glass shows through as
-  // a bright hairline, the way a sound wave parts the surface it passes.
-  float split = clamp(pulseGap * 0.65, 0.0, 0.65);
-  vec3 splitColor = mix(uBackground, uArtColor.rgb, art(p - uArtShift, 0.0) * strength * 0.5);
-  splitColor += (1.0 - splitColor) * 0.22;
-  color = mix(color, splitColor, split);
+  // A pulse crest splits the sheet for a moment: the wave parts the glass like
+  // a refraction line, with a bright hairline along the middle of the gap.
+  float split = pulseGap * 0.42;
+  if (split > 0.001) {
+    vec2 splitOffset = pulseRadial * uUnit * 0.022 * pulseGap;
+    vec2 splitPos = p - splitOffset - uArtShift;
+    float splitArt = art(splitPos, 0.0) * strength;
+    vec3 splitColor = mix(uBackground, uArtColor.rgb, splitArt);
+    splitColor *= 1.0 - SHADE * (0.06 + 0.16 * pulseFront);
+    // The crest of the split is a thin white hairline, like a glint on an edge.
+    float ridge = smoothstep(0.55, 1.0, pulseGap);
+    splitColor = mix(splitColor, vec3(1.0), clamp(ridge * (0.22 + 0.34 * pulseLight), 0.0, 0.7));
+    color = mix(color, splitColor, clamp(split, 0.0, 0.6));
+  }
   color = clamp(mix(uBackground, color, mask), 0.0, 1.0);
 
   // 5. Smallest alpha that reproduces this colour exactly over the background.

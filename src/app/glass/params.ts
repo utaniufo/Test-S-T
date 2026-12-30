@@ -61,7 +61,7 @@ export type GlassParams = {
 
   /** Pulse wave from the heart of the effect: glass rings like sound waves. */
   pulseStyle: PulseStyle;
-  /** Wavelength between rings, as a share of the reference length. */
+  /** Radius of the wave pattern inside a ring, as a share of the reference length. */
   pulseSize: number;
   /** How many rings travel at once. */
   pulseRings: number;

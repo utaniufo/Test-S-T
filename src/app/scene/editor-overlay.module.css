@@ -110,21 +110,6 @@
   height: calc(1px * var(--ui));
 }
 
-.editor {
-  position: absolute;
-  display: block;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  border: 0;
-  outline: calc(1.5px * var(--ui)) solid #2f7bff;
-  background: transparent;
-  letter-spacing: 0;
-  overflow-wrap: anywhere;
-  resize: none;
-  white-space: pre-wrap;
-}
-
 .padding {
   position: absolute;
   outline: calc(1px * var(--ui)) dashed #ff3d81;

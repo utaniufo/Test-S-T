@@ -111,8 +111,8 @@ export function LayersEditor({ value, state, dispatch }: ToolcraftCustomControlR
         </ul>
       ) : (
         <p className={styles.note}>
-          No pictures yet. The effect is drawn by the glass and Pulse settings; add a logo or
-          picture here if you want one on the artboard.
+          No pictures yet. The effect is drawn by the glass and Pulse settings; add a picture
+          here if you want one on the artboard.
         </p>
       )}
       <div className={styles.addRow}>

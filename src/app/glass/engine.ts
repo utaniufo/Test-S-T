@@ -218,13 +218,17 @@ export function createGlassEngine(canvas = document.createElement("canvas")): Gl
       if (quiet.length) gl.uniform4fv(u.uQuiet, quiet.flatMap((box) => [box.x, box.y, box.w, box.h]));
       gl.uniform1i(u.uQuietCount, quiet.length);
       gl.uniform1f(u.uQuietAmount, params.quietAmount);
+      const pulseThickness = getPulseThickness(params, unit);
       gl.uniform4fv(u.uPulse, getPulseRings(params, progress, unit));
       gl.uniform1i(
         u.uPulseCount,
-        Math.max(1, Math.min(MAX_PULSE_RINGS, Math.round(params.pulseRings))),
+        Math.max(0, Math.min(MAX_PULSE_RINGS, Math.round(params.pulseRings))),
       );
       gl.uniform2f(u.uPulseCenter, params.pulseCenterX, params.pulseCenterY);
-      gl.uniform1f(u.uPulseSize, Math.max(unit * 0.05, getPulseThickness(params, unit) * 0.35));
+      // Radius of the wave pattern inside a ring: not coarser than the ring
+      // itself, so at least one whole wave always fits inside it (as the ring
+      // grows, crests stretch out with it).
+      gl.uniform1f(u.uPulseSize, Math.max(unit * 0.01, pulseThickness));
       gl.uniform1i(u.uPulseStyle, PULSE_INDEX[params.pulseStyle]);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },

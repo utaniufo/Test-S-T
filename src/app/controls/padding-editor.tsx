@@ -68,7 +68,7 @@ export function PaddingEditor({ value, state, dispatch }: ToolcraftCustomControl
           inputs={PADDING_SIDES.map((side) => field(`${LABELS[side]}, px`, [side]))}
         />
       )}
-      <p className={styles.note}>Text, logos and images stay inside this border.</p>
+      <p className={styles.note}>Pictures stay inside this border.</p>
     </div>
   );
 }

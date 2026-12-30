@@ -146,9 +146,11 @@ export function getPulseStrength(params: GlassParams): number {
  * The wave rings for one moment of the loop. Four values per ring:
  *   [amplitude, radius (px), thickness (px), phase (radians)]
  * Around the pulse centre the shader draws a ring:
- *   - a gaussian profile of `thickness` px wide that rises at `radius`, and
- *   - a wave inside it: `sin(k * r + phase)` where `k` is set by the pulse
- *     size, so `phase` rocks the crests in place like a breathing membrane.
+ *   - a gaussian profile `thickness` px wide centred on `radius` (the wave
+ *     front), and
+ *   - inside the front, a wave pattern whose crests sit on fixed radii from
+ *     the centre (they stretch out as the wave travels), with `phase` rocking
+ *     them in and out like a breathing membrane.
  * Each ring leaves the centre after the previous one and fades out before
  * the loop wraps, so the loop is seamless and the pulse reads as sound waves
  * travelling outwards through glass.

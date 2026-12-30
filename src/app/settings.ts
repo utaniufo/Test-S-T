@@ -1,7 +1,7 @@
 import { THEMES } from "./brand";
 import { AREA_DEFAULTS, DEFAULT_FORMAT_ID } from "./formats";
 import { DEFAULT_PADDING } from "./layout";
-import type { GlassParams, Rect } from "./glass/params";
+import type { GlassParams } from "./glass/params";
 
 /** Default value of every setting that belongs to a design (and to a template). */
 export const DESIGN_DEFAULTS = {
@@ -92,7 +92,6 @@ const RADIANS = Math.PI / 180;
 export function readGlassParams(
   values: DesignValues,
   size: { width: number; height: number },
-  quiet: readonly Rect[] = [],
 ): GlassParams {
   const number = (target: DesignTarget) => readNumber(values, target);
   const percent = (target: DesignTarget) => readNumber(values, target) / 100;
@@ -128,7 +127,9 @@ export function readGlassParams(
     artRotation: number("art.rotation") * RADIANS,
     artScatter: percent("art.scatter"),
     strokeWidth: number("art.stroke"),
-    quiet,
+    // The lettering pattern no longer keeps clear of picture layers: pictures
+    // are drawn above the glass, so there is nothing behind them to fade.
+    quiet: [],
     quietAmount: percent("art.quiet"),
     crack: text("glass.crack") as GlassParams["crack"],
     seed: number("glass.seed"),

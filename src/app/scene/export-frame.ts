@@ -26,11 +26,8 @@ export async function renderDesign({
   engine ??= createGlassEngine();
   // Beyond this size the glass is upscaled; pictures are always drawn at full size.
   const ratio = Math.min(pixelRatio, 8192 / Math.max(frame.width, frame.height));
-  const boxes = elements
-    .filter((element) => element.visible && element.image)
-    .map(({ x, y, w, h }) => ({ x, y, w, h }));
   engine.render(
-    readGlassParams(values, frame, boxes),
+    readGlassParams(values, frame),
     progress,
     Math.max(1, Math.round(frame.width * ratio)),
     Math.max(1, Math.round(frame.height * ratio)),

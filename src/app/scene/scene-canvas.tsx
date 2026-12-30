@@ -41,17 +41,7 @@ function GlassLayer({ width, height, scale }: { width: number; height: number; s
   const [revision, redraw] = React.useReducer((value: number) => value + 1, 0);
   const values = useToolcraftSelector((state) => state.values, sameDesign);
   const progress = useToolcraftSelector((state) => getToolcraftTimelineLoopProgress(state.timeline));
-  const boxes = React.useMemo(
-    () =>
-      readElements(values["layout.elements"])
-        .filter((element) => element.visible && element.image)
-        .map(({ x, y, w, h }) => ({ x, y, w, h })),
-    [values],
-  );
-  const params = React.useMemo(
-    () => readGlassParams(values, { width, height }, boxes),
-    [values, width, height, boxes],
-  );
+  const params = React.useMemo(() => readGlassParams(values, { width, height }), [values, width, height]);
 
   React.useLayoutEffect(() => {
     const canvas = canvasRef.current!;

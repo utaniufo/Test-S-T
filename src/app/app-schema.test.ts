@@ -136,12 +136,20 @@ describe("pulse", () => {
           const glass = params({ "pulse.style": style, "pulse.speed": speed, "pulse.rings": rings });
           const start = getPulseRings(glass, 0, 1200);
           const end = getPulseRings(glass, 0.99999, 1200);
-          start.forEach((value, index) => {
-            // Amplitude, radius and thickness must agree within a pixel; the
-            // rocking phase only within its small own step at the seam.
-            const tolerance = index % 4 === 3 ? 0.05 : 2;
-            expect(Math.abs(value - end[index]!), `${style}/${speed}/${rings}#${index}`).toBeLessThan(tolerance);
-          });
+          for (let ring = 0; ring < rings; ring += 1) {
+            const offset = ring * 4;
+            // A ring that is fading out at the edge of its turn is invisible
+            // on both sides of the seam, so only visible rings need to agree.
+            if (start[offset]! <= 0.02 && end[offset]! <= 0.02) continue;
+            // Amplitude and thickness must agree closely, the radius within a pixel;
+            // the rocking phase only within its small own step at the seam.
+            const tolerances = [0.02, 1, 0.02, 0.05];
+            tolerances.forEach((tolerance, field) => {
+              const index = offset + field;
+              expect(Math.abs(start[index]! - end[index]!), `${style}/${speed}/${rings}#${index}`)
+                .toBeLessThan(tolerance);
+            });
+          }
         }
       }
     }
