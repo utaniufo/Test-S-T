@@ -65,6 +65,8 @@ function toolcraftServerIdentityPlugin(): Plugin {
 }
 
 export default defineConfig(async () => ({
+  // Set to "/<repo>/" when deploying to a GitHub Pages project site.
+  base: process.env.VITE_BASE_PATH || "/",
   optimizeDeps: {
     entries: ["index.html"],
   },
