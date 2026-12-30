@@ -1,0 +1,146 @@
+.overlay {
+  --accent-line: #2f7bff;
+  position: absolute;
+  inset: 0;
+}
+
+.element {
+  position: absolute;
+  cursor: move;
+  touch-action: none;
+}
+
+.element:hover {
+  outline: calc(1px * var(--ui)) solid color-mix(in srgb, var(--accent-line) 60%, transparent);
+}
+
+.element[data-selected] {
+  outline: calc(1.5px * var(--ui)) solid var(--accent-line);
+}
+
+.element[data-empty] {
+  border: calc(1.5px * var(--ui)) dashed rgb(127 127 127 / 90%);
+  background:
+    radial-gradient(circle at 50% 38%, rgb(127 127 127 / 55%) 0 17%, transparent 17.5%),
+    radial-gradient(ellipse 34% 30% at 50% 88%, rgb(127 127 127 / 55%) 0 99%, transparent 100%),
+    rgb(127 127 127 / 18%);
+}
+
+.handle {
+  position: absolute;
+  width: calc(9px * var(--ui));
+  height: calc(9px * var(--ui));
+  border: calc(1.5px * var(--ui)) solid var(--accent-line);
+  border-radius: calc(2px * var(--ui));
+  background: #fff;
+  translate: -50% -50%;
+  touch-action: none;
+}
+
+/* A larger invisible target around each small handle. */
+.handle::after {
+  position: absolute;
+  inset: calc(-6px * var(--ui));
+  content: "";
+}
+
+.handle[data-handle="n"] { top: 0; left: 50%; cursor: ns-resize; }
+.handle[data-handle="s"] { top: 100%; left: 50%; cursor: ns-resize; }
+.handle[data-handle="e"] { top: 50%; left: 100%; cursor: ew-resize; }
+.handle[data-handle="w"] { top: 50%; left: 0; cursor: ew-resize; }
+.handle[data-handle="nw"] { top: 0; left: 0; cursor: nwse-resize; }
+.handle[data-handle="ne"] { top: 0; left: 100%; cursor: nesw-resize; }
+.handle[data-handle="sw"] { top: 100%; left: 0; cursor: nesw-resize; }
+.handle[data-handle="se"] { top: 100%; left: 100%; cursor: nwse-resize; }
+
+.area {
+  position: absolute;
+  outline: calc(1px * var(--ui)) dashed transparent;
+  pointer-events: none;
+}
+
+.overlay:hover .area,
+.area[data-selected] {
+  outline-color: var(--accent-line);
+}
+
+.area .handle,
+.areaTag {
+  pointer-events: auto;
+}
+
+.areaTag {
+  position: absolute;
+  top: max(0px, calc(4px * var(--ui)));
+  left: 50%;
+  padding: calc(3px * var(--ui)) calc(8px * var(--ui));
+  border-radius: calc(4px * var(--ui));
+  background: var(--accent-line);
+  color: #fff;
+  cursor: move;
+  font: 500 calc(11px * var(--ui)) / 1.3 "Inter Variable", sans-serif;
+  opacity: 0;
+  touch-action: none;
+  translate: -50% 0;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.overlay:hover .areaTag,
+.area[data-selected] .areaTag {
+  opacity: 1;
+}
+
+.guideX,
+.guideY {
+  position: absolute;
+  background: #ff3d81;
+  pointer-events: none;
+}
+
+.guideX {
+  top: 0;
+  bottom: 0;
+  width: calc(1px * var(--ui));
+}
+
+.guideY {
+  right: 0;
+  left: 0;
+  height: calc(1px * var(--ui));
+}
+
+.editor {
+  position: absolute;
+  display: block;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  outline: calc(1.5px * var(--ui)) solid #2f7bff;
+  background: transparent;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+  resize: none;
+  white-space: pre-wrap;
+}
+
+.padding {
+  position: absolute;
+  outline: calc(1px * var(--ui)) dashed #ff3d81;
+  pointer-events: none;
+}
+
+.dropError {
+  position: absolute;
+  bottom: calc(12px * var(--ui));
+  left: 50%;
+  z-index: 1;
+  margin: 0;
+  padding: calc(6px * var(--ui)) calc(10px * var(--ui));
+  border-radius: calc(6px * var(--ui));
+  background: #b3261e;
+  color: #fff;
+  font: 500 calc(12px * var(--ui)) / 1.3 "Inter Variable", sans-serif;
+  translate: -50% 0;
+}

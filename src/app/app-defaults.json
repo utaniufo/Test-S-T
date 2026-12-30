@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "appId": "show-n-tell-builder",
+  "values": { "export.image.resolution": "2k" },
+  "canvas": null
+}
