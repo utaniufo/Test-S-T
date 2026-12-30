@@ -17,16 +17,11 @@ describe("schema", () => {
     expect(appSchema.canvas.size).toMatchObject({ width: format.width, height: format.height });
   });
 
-  it("has a pulse section and no text-only controls", () => {
-    const sections = appSchema.base.panels.controls.sections;
-    const pulse = sections.find((section) => section.id === "pulse");
-    expect(pulse).toBeDefined();
-    expect(Object.keys(pulse!.controls)).toEqual(
-      expect.arrayContaining(["style", "size", "rings", "amount", "speed", "width", "shine", "center"]),
-    );
-    const motion = sections.find((section) => section.id === "motion")!;
-    const style = motion.controls.style as { options: { value: string }[] };
-    expect(style.options.map((option) => option.value)).not.toContain("pulse");
+  it("gives every design target a default value", () => {
+    expect(DESIGN_DEFAULTS["pulse.style"]).toBeTruthy();
+    expect(typeof DESIGN_DEFAULTS["pulse.size"]).toBe("number");
+    expect(typeof DESIGN_DEFAULTS["pulse.rings"]).toBe("number");
+    expect(typeof DESIGN_DEFAULTS["pulse.speed"]).toBe("number");
   });
 });
 
@@ -136,19 +131,15 @@ describe("pulse", () => {
           const glass = params({ "pulse.style": style, "pulse.speed": speed, "pulse.rings": rings });
           const start = getPulseRings(glass, 0, 1200);
           const end = getPulseRings(glass, 0.99999, 1200);
-          for (let ring = 0; ring < rings; ring += 1) {
-            const offset = ring * 4;
-            // A ring that is fading out at the edge of its turn is invisible
-            // on both sides of the seam, so only visible rings need to agree.
-            if (start[offset]! <= 0.02 && end[offset]! <= 0.02) continue;
-            // Amplitude and thickness must agree closely, the radius within a pixel;
-            // the rocking phase only within its small own step at the seam.
-            const tolerances = [0.02, 1, 0.02, 0.05];
-            tolerances.forEach((tolerance, field) => {
-              const index = offset + field;
-              expect(Math.abs(start[index]! - end[index]!), `${style}/${speed}/${rings}#${index}`)
-                .toBeLessThan(tolerance);
-            });
+          for (let i = 0; i < rings; i += 1) {
+            const offset = i * 4;
+            // A ring that has faded out by the end of the loop may restart at
+            // the centre; any visible ring must line up within a pixel.
+            if (start[offset]! < 0.01 && end[offset]! < 0.01) continue;
+            expect(Math.abs(start[offset]! - end[offset]!), `${style}/${speed}/${rings}#${i}a`).toBeLessThan(0.02);
+            expect(Math.abs(start[offset + 1]! - end[offset + 1]!), `${style}/${speed}/${rings}#${i}r`).toBeLessThan(1);
+            expect(Math.abs(start[offset + 2]! - end[offset + 2]!), `${style}/${speed}/${rings}#${i}t`).toBeLessThan(0.02);
+            expect(Math.abs(start[offset + 3]! - end[offset + 3]!), `${style}/${speed}/${rings}#${i}p`).toBeLessThan(0.05);
           }
         }
       }

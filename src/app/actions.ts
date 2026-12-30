@@ -51,10 +51,6 @@ export function switchFormat(state: ToolcraftState, dispatch: Dispatch, format: 
       "format.id": format.id,
       "layout.elements": elements,
       "layout.padding": padding,
-      "area.x": format.area.x,
-      "area.y": format.area.y,
-      "area.w": format.area.w,
-      "area.h": format.area.h,
     },
   });
 }
